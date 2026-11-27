@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Berlin Trail Runners - Route Namer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #333;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            text-align: center;
+            color: #667eea;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .upload-area {
+            border: 3px dashed #667eea;
+            border-radius: 15px;
+            padding: 40px 20px;
+            text-align: center;
+            margin-bottom: 25px;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: #f8f9ff;
+        }
+
+        .upload-area:hover {
+            background: #eff1ff;
+            border-color: #764ba2;
+        }
+
+        .upload-area.dragover {
+            background: #e0e7ff;
+            border-color: #764ba2;
+        }
+
+        .upload-icon {
+            font-size: 48px;
+            margin-bottom: 15px;
+        }
+
+        .upload-text {
+            font-size: 16px;
+            color: #667eea;
+            font-weight: 500;
+        }
+
+        .upload-subtext {
+            font-size: 13px;
+            color: #999;
+            margin-top: 5px;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: #555;
+            font-size: 14px;
+        }
+
+        input[type="text"],
+        input[type="number"],
+        select {
+            width: 100%;
+            padding: 12px 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 15px;
+            transition: border-color 0.3s;
+        }
+
+        input[type="text"]:focus,
+        input[type="number"]:focus,
+        select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-top: 10px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            color: white;
+        }
+
+        .btn-success:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(17, 153, 142, 0.3);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .result {
+            display: none;
+            margin-top: 25px;
+            padding: 20px;
+            background: #f8f9ff;
+            border-radius: 15px;
+            border-left: 5px solid #667eea;
+        }
+
+        .result.show {
+            display: block;
+        }
+
+        .route-name {
+            font-size: 18px;
+            font-weight: 600;
+            color: #667eea;
+            margin-bottom: 15px;
+            word-break: break-word;
+        }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .metric {
+            background: white;
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .metric-value {
+            font-size: 20px;
+            font-weight: 700;
+            color: #667eea;
+        }
+
+        .metric-label {
+            font-size: 12px;
+            color: #666;
+            margin-top: 3px;
+        }
+
+        .error {
+            background: #fee;
+            border-left: 5px solid #e53e3e;
+            color: #c53030;
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 15px;
+            display: none;
+        }
+
+        .error.show {
+            display: block;
+        }
+
+        .success {
+            background: #e6fffa;
+            border-left: 5px solid #38ef7d;
+            color: #047857;
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 15px;
+            display: none;
+        }
+
+        .success.show {
+            display: block;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        .loading.show {
+            display: block;
+        }
+
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .hint {
+            font-size: 12px;
+            color: #999;
+            margin-top: 5px;
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                padding: 20px;
+            }
+
+            h1 {
+                font-size: 24px;
+            }
+
+            .metrics {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Berlin Trail Runners</h1>
+        <div class="subtitle">Route Name Generator</div>
+
+        <div class="upload-area" id="uploadArea">
+            <div class="upload-icon">📁</div>
+            <div class="upload-text">Click to upload or drag GPX file here</div>
+            <div class="upload-subtext">Max file size: 16MB</div>
+            <input type="file" id="fileInput" accept=".gpx" />
+        </div>
+
+        <div id="fileName" style="text-align: center; margin-bottom: 20px; color: #667eea; font-weight: 500;"></div>
+
+        <form id="routeForm">
+            <div class="form-group">
+                <label for="earlyExitOf">Is this the early exit of a saved route?</label>
+                <select id="earlyExitOf"><option value="">Not an early exit</option></select>
+            </div>
+            <div class="form-group">
+                <label for="keyFeature">Key Feature (required)</label>
+                <input type="text" id="keyFeature" name="key_feature" placeholder="e.g., Lake Loop, Hill Repeats, Five Climbs" required />
+                <div class="hint">Descriptive name for this route</div>
+            </div>
+
+            <div class="form-group">
+                <label for="manualArea">Area (optional override)</label>
+                <input type="text" id="manualArea" name="manual_area" placeholder="e.g., Grunewald, Tiergarten, Kreuzberg" />
+                <div class="hint">Leave empty for auto-detection</div>
+            </div>
+
+            <div class="form-group">
+                <label for="manualSurface">Surface (optional override)</label>
+                <select id="manualSurface" name="manual_surface">
+                    <option value="">Auto-detect</option>
+                    <option value="Trail">Trail</option>
+                    <option value="Park">Park</option>
+                    <option value="Street">Street</option>
+                    <option value="Mixed">Mixed</option>
+                    <option value="Track">Track</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="manualAscent">Elevation Ascent (optional override, in meters)</label>
+                <input type="number" id="manualAscent" name="manual_ascent" placeholder="e.g., 150" />
+                <div class="hint">Leave empty to calculate from GPX data</div>
+            </div>
+
+            <button type="submit" class="btn btn-primary" id="processBtn" disabled>Generate Route Name</button>
+        </form>
+
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <div>Processing GPX file...</div>
+        </div>
+
+        <div class="error" id="error"></div>
+        <div class="success" id="success"></div>
+
+        <div class="result" id="result">
+            <div style="font-weight: 500; color: #666; margin-bottom: 8px;">Generated Route Name:</div>
+            <div class="route-name" id="routeName"></div>
+
+            <div class="metrics" id="metrics"></div>
+
+            <div class="form-group">
+                <label for="komootLink">Komoot link (optional)</label>
+                <input type="text" id="komootLink" placeholder="The copy saved under the club profile" />
+            </div>
+            <div class="form-group">
+                <label for="stravaLink">Strava link (optional)</label>
+                <input type="text" id="stravaLink" placeholder="The copy saved under the club profile" />
+            </div>
+            <button type="button" class="btn btn-success" id="saveBtn" style="display: none;">Save to GitHub</button>
+        </div>
+
+        <form id="linksForm" style="margin-top: 40px;">
+            <h2 style="font-size: 18px;">Add links to a route that is already saved</h2>
+            <div class="form-group">
+                <label for="linkRoute">Route</label>
+                <select id="linkRoute" required><option value="">Choose a route</option></select>
+            </div>
+            <div class="form-group">
+                <label for="linkKomoot">Komoot link</label>
+                <input type="text" id="linkKomoot" />
+            </div>
+            <div class="form-group">
+                <label for="linkStrava">Strava link</label>
+                <input type="text" id="linkStrava" />
+            </div>
+            <div class="form-group">
+                <label style="font-weight: 400;"><input type="checkbox" id="linkIsClubCopy" style="width: auto;" /> These links are the copies saved under the club profile, not my own</label>
+            </div>
+            <button type="submit" class="btn btn-primary">Save links</button>
+        </form>
+    </div>
+
+    <script>
+        let uploadedFile = null;
+        let currentRouteName = null;
+
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const fileName = document.getElementById('fileName');
+        const processBtn = document.getElementById('processBtn');
+        const routeForm = document.getElementById('routeForm');
+        const loading = document.getElementById('loading');
+        const error = document.getElementById('error');
+        const success = document.getElementById('success');
+        const result = document.getElementById('result');
+        const routeName = document.getElementById('routeName');
+        const metrics = document.getElementById('metrics');
+        const saveBtn = document.getElementById('saveBtn');
+
+        // Upload area click
+        uploadArea.addEventListener('click', () => fileInput.click());
+
+        // Drag and drop
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        // File input change
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        function handleFile(file) {
+            if (!file.name.toLowerCase().endsWith('.gpx')) {
+                showError('Please upload a GPX file');
+                return;
+            }
+
+            uploadedFile = file;
+            fileName.textContent = `📄 ${file.name}`;
+            processBtn.disabled = false;
+            hideMessages();
+        }
+
+        // Form submission
+        routeForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            if (!uploadedFile) {
+                showError('Please upload a GPX file first');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('gpx_file', uploadedFile);
+            formData.append('key_feature', document.getElementById('keyFeature').value);
+
+            const manualArea = document.getElementById('manualArea').value;
+            if (manualArea) formData.append('manual_area', manualArea);
+
+            const manualSurface = document.getElementById('manualSurface').value;
+            if (manualSurface) formData.append('manual_surface', manualSurface);
+
+            const manualAscent = document.getElementById('manualAscent').value;
+            if (manualAscent) formData.append('manual_ascent', manualAscent);
+
+            loading.classList.add('show');
+            processBtn.disabled = true;
+            hideMessages();
+
+            try {
+                const response = await fetch('/process', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    currentRouteName = data.route_name;
+                    routeName.textContent = currentRouteName;
+
+                    metrics.innerHTML = `
+                        <div class="metric">
+                            <div class="metric-value">${data.metrics.distance_km}km</div>
+                            <div class="metric-label">Distance</div>
+                        </div>
+                        <div class="metric">
+                            <div class="metric-value">+${data.metrics.elevation_ascent_m}m</div>
+                            <div class="metric-label">Ascent</div>
+                        </div>
+                        <div class="metric">
+                            <div class="metric-value">-${data.metrics.elevation_descent_m}m</div>
+                            <div class="metric-label">Descent</div>
+                        </div>
+                        <div class="metric">
+                            <div class="metric-value">EC${data.metrics.elevation_coefficient}</div>
+                            <div class="metric-label">Elevation Coef.</div>
+                        </div>
+                    `;
+
+                    result.classList.add('show');
+                    saveBtn.style.display = 'block';
+                } else {
+                    showError(data.error || 'Failed to process GPX file');
+                }
+            } catch (err) {
+                showError('Network error: ' + err.message);
+            } finally {
+                loading.classList.remove('show');
+                processBtn.disabled = false;
+            }
+        });
+
+        // Offer the existing full routes, so a new early exit can be linked to its route
+        fetch('/api/setup').then(r => r.json()).then(setup => {
+            (setup.routes || []).filter(r => !r.early_exit_of)
+                .sort((a, b) => a.name.localeCompare(b.name))
+                .forEach(r => {
+                    const option = new Option(r.file.replace(/\.gpx$/, ''), r.file);
+                    option.dataset.name = r.name;
+                    option.dataset.area = r.area;
+                    document.getElementById('earlyExitOf').add(option);
+                });
+            (setup.routes || []).slice().sort((a, b) => a.name.localeCompare(b.name))
+                .forEach(r => document.getElementById('linkRoute').add(new Option(r.file.replace(/\.gpx$/, ''), r.file)));
+        }).catch(() => {});
+
+        // An early exit is always named after its route and shares its area
+        document.getElementById('earlyExitOf').addEventListener('change', (e) => {
+            const full = e.target.selectedOptions[0].dataset;
+            const feature = document.getElementById('keyFeature');
+            feature.readOnly = !!full.name;
+            feature.value = full.name ? `${full.name} early exit` : '';
+            document.getElementById('manualArea').value = full.area || '';
+            saveBtn.style.display = 'none';  // the shown name is stale until it is generated again
+        });
+
+        document.getElementById('linksForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            hideMessages();
+            // A personal copy is better than no link, so this asks rather than blocks
+            if (!document.getElementById('linkIsClubCopy').checked &&
+                !confirm('Links to your own copy work for now, but the club copy is the one we want. Save anyway?')) return;
+            try {
+                const response = await fetch('/api/links', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        file: document.getElementById('linkRoute').value,
+                        komoot: document.getElementById('linkKomoot').value,
+                        strava: document.getElementById('linkStrava').value
+                    })
+                });
+                const data = await response.json();
+                if (data.success) showSuccess('Links saved. They show up in the route list within a minute or two.');
+                else showError(data.error || 'Could not save the links');
+            } catch (err) {
+                showError('Network error: ' + err.message);
+            }
+        });
+
+        // Save to GitHub
+        saveBtn.addEventListener('click', async () => {
+            if (!uploadedFile || !currentRouteName) return;
+
+            saveBtn.disabled = true;
+            hideMessages();
+
+            try {
+                // Read file content
+                const fileContent = await uploadedFile.text();
+
+                const response = await fetch('/save', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        route_name: currentRouteName,
+                        gpx_content: fileContent,
+                        early_exit_of: document.getElementById('earlyExitOf').value,
+                        komoot: document.getElementById('komootLink').value,
+                        strava: document.getElementById('stravaLink').value
+                    })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    showSuccess(`Route saved successfully! <a href="${data.url}" target="_blank" style="color: #047857; text-decoration: underline;">View on GitHub</a>`);
+                    if (data.warning) { error.textContent = data.warning; error.classList.add('show'); }
+                } else {
+                    showError(data.error || 'Failed to save to GitHub');
+                }
+            } catch (err) {
+                showError('Network error: ' + err.message);
+            } finally {
+                saveBtn.disabled = false;
+            }
+        });
+
+        function showError(message) {
+            error.textContent = message;
+            error.classList.add('show');
+            success.classList.remove('show');
+        }
+
+        function showSuccess(message) {
+            success.innerHTML = message;
+            success.classList.add('show');
+            error.classList.remove('show');
+        }
+
+        function hideMessages() {
+            error.classList.remove('show');
+            success.classList.remove('show');
+        }
+    </script>
+</body>
+</html>

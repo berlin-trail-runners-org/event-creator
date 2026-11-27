@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Berlin Trail Runners - Event Creator</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+    <style>
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f3f4f6; color: #111827; margin: 0; padding: 16px; }
+        main { max-width: 720px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 12px; }
+        h1 { font-size: 22px; margin: 0 0 4px; }
+        h2 { font-size: 18px; margin: 0 0 16px; }
+        .steps { color: #4b5563; margin: 0 0 20px; }
+        section { display: none; }
+        section.active { display: block; }
+        label { display: block; font-weight: 600; margin: 14px 0 6px; }
+        .hint { font-weight: 400; color: #4b5563; font-size: 14px; }
+        input[type=text], input[type=search], input[type=datetime-local], select, textarea {
+            width: 100%; padding: 10px; font-size: 16px; border: 1px solid #9ca3af; border-radius: 8px; font-family: inherit; }
+        textarea { min-height: 320px; }
+        textarea.short { min-height: 120px; }
+        button, .button { font-size: 16px; padding: 10px 16px; border-radius: 8px; border: 1px solid #111827; background: #fff; color: #111827; cursor: pointer; }
+        button.primary { background: #111827; color: #fff; }
+        button:disabled { opacity: .45; cursor: not-allowed; }
+        .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+        .nav { display: flex; justify-content: space-between; margin-top: 24px; }
+        #route-list { max-height: 260px; overflow-y: auto; border: 1px solid #d1d5db; border-radius: 8px; margin-top: 8px; }
+        #route-list button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #e5e7eb; border-radius: 0; }
+        #route-list button[aria-pressed=true] { background: #111827; color: #fff; }
+        #map { height: 300px; margin-top: 12px; border-radius: 8px; }
+        canvas { width: 100%; max-width: 500px; height: auto; display: block; margin: 12px auto; border-radius: 8px; }
+        #message { margin-top: 16px; padding: 12px; border-radius: 8px; display: none; }
+        #message.error { display: block; background: #fee2e2; color: #7f1d1d; }
+        #message.ok { display: block; background: #d1fae5; color: #064e3b; }
+        fieldset { border: 0; padding: 0; margin: 14px 0 0; }
+        legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
+        .choice { display: block; font-weight: 400; margin: 6px 0; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Event Creator</h1>
+    <p class="steps" id="steps"></p>
+
+    <section data-title="Route">
+        <h2>Who are you, and which route?</h2>
+        <label for="lead">Running lead</label>
+        <select id="lead"></select>
+
+        <label for="route-filter">Route <span class="hint">type to filter by name, area or distance</span></label>
+        <input type="search" id="route-filter" placeholder="e.g. Grunewald 20km">
+        <div id="route-list"></div>
+        <p class="hint">Not in the list? <a href="/namer" target="_blank" rel="noopener">Add a new route</a>, then <button type="button" id="reload-routes">reload the list</button></p>
+
+        <fieldset id="early-exit" hidden>
+            <legend>Early exit</legend>
+            <div id="early-exit-options"></div>
+        </fieldset>
+        <div id="map" hidden></div>
+    </section>
+
+    <section data-title="Photo">
+        <h2>Event name, date and photo</h2>
+        <label for="event-name">Event name</label>
+        <input type="text" id="event-name" placeholder="e.g. Grunewald Social Trail Run">
+
+        <label for="when">Date and time</label>
+        <div class="row" id="sundays"></div>
+        <input type="datetime-local" id="when">
+
+        <label for="date-text">Date as shown on the photo</label>
+        <input type="text" id="date-text">
+
+        <label for="photo">Photo</label>
+        <input type="file" id="photo" accept="image/*">
+
+        <fieldset>
+            <legend>Corner logo</legend>
+            <label class="choice"><input type="radio" name="logo" value="black" checked> Black</label>
+            <label class="choice"><input type="radio" name="logo" value="white"> White</label>
+        </fieldset>
+        <canvas id="canvas" width="1000" height="1000" hidden></canvas>
+    </section>
+
+    <section data-title="Details">
+        <h2>Event details</h2>
+        <div id="fields"></div>
+    </section>
+
+    <section data-title="Description">
+        <h2>Check the text</h2>
+        <label for="description">Event description <span class="hint">edit anything you like</span></label>
+        <textarea id="description"></textarea>
+        <label for="blurb">Short version <span class="hint">for Strava</span></label>
+        <textarea id="blurb" class="short"></textarea>
+    </section>
+
+    <section data-title="Done">
+        <h2>Your event pack</h2>
+        <div class="row">
+            <button type="button" data-copy="description">Copy description</button>
+            <button type="button" data-copy="blurb">Copy short version</button>
+            <button type="button" id="download">Download photo</button>
+        </div>
+        <div class="row">
+            <button type="button" class="primary" id="send">Email me the pack</button>
+        </div>
+    </section>
+
+    <div id="message" role="status"></div>
+    <div class="nav">
+        <button type="button" id="back">Back</button>
+        <button type="button" class="primary" id="next">Next</button>
+    </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const sections = [...document.querySelectorAll('section')];
+const state = { step: 0, setup: null, route: null, earlyExit: null, photo: null };
+
+function say(text, kind = 'error') {
+    $('message').textContent = text;
+    $('message').className = text ? kind : '';
+}
+
+async function api(path, body) {
+    const response = await fetch(path, body && {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (response.status === 401) { location.href = '/login'; throw new Error('Please log in again'); }
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Something went wrong');
+    return data;
+}
+
+// ---------- step navigation ----------
+function show(step) {
+    state.step = step;
+    sections.forEach((s, i) => s.classList.toggle('active', i === step));
+    $('steps').textContent = `Step ${step + 1} of ${sections.length}: ${sections[step].dataset.title}`;
+    $('back').style.visibility = step ? 'visible' : 'hidden';
+    $('next').hidden = step === sections.length - 1;
+    say('');
+    if (sections[step].dataset.title === 'Route' && map) map.invalidateSize();
+}
+
+// What must be true before leaving each step; returns a message when it is not.
+const checks = [
+    () => !state.route && 'Pick a route first.',
+    () => (!$('event-name').value.trim() && 'Give the event a name.')
+        || (!$('when').value && 'Pick a date and time.')
+        || (!state.photo && 'Choose a photo.'),
+    () => null,
+    () => !$('description').value.trim() && 'The description is empty.',
+];
+
+$('next').onclick = async () => {
+    const problem = checks[state.step]();
+    if (problem) return say(problem);
+    try {
+        if (sections[state.step].dataset.title === 'Details') await draft();
+        show(state.step + 1);
+    } catch (e) { say(e.message); }
+};
+$('back').onclick = () => show(state.step - 1);
+
+// ---------- step 1: lead and route ----------
+let map, drawn = [];
+
+function renderRoutes() {
+    const words = $('route-filter').value.toLowerCase().split(/\s+/).filter(Boolean);
+    const list = $('route-list');
+    list.replaceChildren();
+    state.setup.routes
+        .filter(r => !r.early_exit_of)
+        .filter(r => words.every(w => r.file.toLowerCase().includes(w)))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .forEach(r => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = `${r.name.trim()} · ${r.distance_km}km +${r.elevation_m}m · ${r.area.trim()}`;
+            b.setAttribute('aria-pressed', state.route === r);
+            b.onclick = () => pickRoute(r);
+            list.append(b);
+        });
+}
+
+function pickRoute(route) {
+    state.route = route;
+    state.earlyExit = null;
+    say('');
+    renderRoutes();
+
+    const exits = state.setup.routes.filter(r => r.early_exit_of === route.file);
+    $('early-exit').hidden = !exits.length;
+    $('early-exit-options').replaceChildren(...[null, ...exits].map(exit => {
+        const label = document.createElement('label');
+        label.className = 'choice';
+        const radio = Object.assign(document.createElement('input'), { type: 'radio', name: 'exit', checked: !exit });
+        radio.onchange = () => { state.earlyExit = exit; drawMap(); };
+        label.append(radio, exit ? ` ${exit.name.trim()} · ${exit.distance_km}km +${exit.elevation_m}m` : ' No early exit');
+        return label;
+    }));
+    fillFields();
+    drawMap();
+}
+
+async function track(route) {
+    const xml = await (await fetch(state.setup.gpx_base + encodeURIComponent(route.file))).text();
+    const points = new DOMParser().parseFromString(xml, 'application/xml').getElementsByTagName('trkpt');
+    return [...points].map(p => [+p.getAttribute('lat'), +p.getAttribute('lon')]);
+}
+
+async function drawMap() {
+    $('map').hidden = false;
+    if (!map) {
+        map = L.map('map');
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            { attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+    }
+    map.invalidateSize();
+    const wanted = [[state.route, '#111827'], [state.earlyExit, '#dc2626']].filter(([r]) => r);
+    try {
+        const lines = await Promise.all(wanted.map(async ([r, color]) => L.polyline(await track(r), { color, weight: 4 })));
+        if (wanted[0][0] !== state.route) return;  // the lead picked another route meanwhile
+        drawn.forEach(l => l.remove());
+        drawn = lines.map(l => l.addTo(map));
+        map.fitBounds(drawn[0].getBounds());
+    } catch (e) { say('Could not draw the route on the map. You can still continue.'); }
+}
+
+async function loadSetup() {
+    state.setup = await api('/api/setup');
+    $('lead').replaceChildren(...state.setup.leads.map(name => new Option(name)));
+    renderRoutes();
+}
+$('route-filter').oninput = renderRoutes;
+$('reload-routes').onclick = () => loadSetup().catch(e => say(e.message));
+
+// ---------- step 2: name, date, photo ----------
+const pad = n => String(n).padStart(2, '0');
+const localValue = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+function setWhen(value) {
+    $('when').value = value;
+    const d = new Date(value);
+    if (isNaN(d)) return;
+    $('date-text').value = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })
+        + ', ' + value.slice(11, 16);
+    paint();
+}
+
+function offerSundays() {
+    const [h, m] = state.setup.default_meeting_time.split(':').map(Number);
+    const day = new Date();
+    day.setHours(h, m, 0, 0);
+    day.setDate(day.getDate() + ((7 - day.getDay()) % 7 || 7));  // the next Sunday, never today
+    for (let i = 0; i < 4; i++) {
+        const value = localValue(day);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = day.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+        b.onclick = () => setWhen(value);
+        $('sundays').append(b);
+        if (!i) setWhen(value);
+        day.setDate(day.getDate() + 7);
+    }
+    $('when').min = localValue(new Date());
+}
+$('when').onchange = () => setWhen($('when').value);
+
+const canvas = $('canvas'), ctx = canvas.getContext('2d');
+const logos = {};
+const blackLogo = new Image();
+blackLogo.onload = () => {
+    logos.black = blackLogo;
+    // The white logo is the black one with its colours inverted; transparency is kept
+    const c = Object.assign(document.createElement('canvas'), { width: blackLogo.width, height: blackLogo.height });
+    const x = c.getContext('2d');
+    x.drawImage(blackLogo, 0, 0);
+    const pixels = x.getImageData(0, 0, c.width, c.height);
+    for (let i = 0; i < pixels.data.length; i += 4)
+        for (let k = 0; k < 3; k++) pixels.data[i + k] = 255 - pixels.data[i + k];
+    x.putImageData(pixels, 0, 0);
+    logos.white = c;
+    paint();
+};
+blackLogo.src = '/static/upper_corner_logo.png';
+
+function wrapText(text, maxWidth) {
+    const lines = [];
+    let line = '';
+    for (const word of text.split(' ')) {
+        const test = line ? line + ' ' + word : word;
+        if (line && ctx.measureText(test).width > maxWidth) { lines.push(line); line = word; }
+        else line = test;
+    }
+    return [...lines, line];
+}
+
+// Same layout as the original watermark tool: square crop, bottom text bar, corner logo.
+function paint() {
+    if (!state.photo) return;
+    const size = 1000, img = state.photo;
+    const side = Math.min(img.width, img.height);
+    ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+
+    const name = $('event-name').value || 'Event Name';
+    const textX = size * 0.12, maxWidth = size - textX - 100;  // right padding keeps text inside Instagram's preview
+    let fontSize = 54;
+    ctx.font = `600 ${fontSize}px Arial, sans-serif`;
+    while (ctx.measureText(name).width > maxWidth && fontSize > 32) {
+        fontSize -= 2;
+        ctx.font = `600 ${fontSize}px Arial, sans-serif`;
+    }
+    const lines = ctx.measureText(name).width > maxWidth ? wrapText(name, maxWidth) : [name];
+    const lineHeight = fontSize * 1.2;
+    const barHeight = 150 + 50 * (lines.length - 1), barY = size - barHeight;
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.fillRect(0, barY, size, barHeight);
+    ctx.fillStyle = 'white';
+    lines.forEach((line, i) => ctx.fillText(line, textX, barY + (lines.length === 1 ? 75 : 50) + i * lineHeight));
+    ctx.font = `400 ${Math.round(fontSize / 54 * 40)}px Arial, sans-serif`;
+    ctx.fillStyle = '#cccccc';
+    ctx.fillText($('date-text').value, textX, barY + (lines.length === 1 ? 125 : lines.length * lineHeight + 70));
+
+    const logo = logos[document.querySelector('input[name=logo]:checked').value];
+    if (logo) ctx.drawImage(logo, size * -0.10, 0, size, size);
+    canvas.hidden = false;
+}
+
+$('photo').onchange = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const img = new Image();
+    img.onload = () => { state.photo = img; paint(); };
+    img.onerror = () => say('That file could not be read as a photo.');
+    img.src = URL.createObjectURL(file);
+};
+['event-name', 'date-text'].forEach(id => $(id).oninput = paint);
+document.querySelectorAll('input[name=logo]').forEach(r => r.onchange = paint);
+const photoData = () => canvas.toDataURL('image/jpeg', 0.9);
+
+// ---------- step 3: details ----------
+function fillFields() {
+    const saved = state.setup.route_defaults[state.route.file] || {};
+    $('fields').replaceChildren(...state.setup.fields.flatMap(f => {
+        const label = document.createElement('label');
+        label.htmlFor = 'field-' + f.key;
+        label.textContent = f.label + ' ';
+        if (f.hint) label.append(Object.assign(document.createElement('span'), { className: 'hint', textContent: f.hint }));
+        const input = Object.assign(document.createElement('input'),
+            { type: 'text', id: 'field-' + f.key, value: saved[f.key] || f.default || '' });
+        input.dataset.key = f.key;
+        return [label, input];
+    }));
+}
+
+async function draft() {
+    const fields = Object.fromEntries([...$('fields').querySelectorAll('input')].map(i => [i.dataset.key, i.value]));
+    const texts = await api('/api/describe', {
+        route: state.route.file, early_exit: state.earlyExit && state.earlyExit.file,
+        when: $('when').value, fields });
+    $('description').value = texts.description;
+    $('blurb').value = texts.strava_blurb;
+}
+
+// ---------- step 5: hand over ----------
+document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
+    try {
+        await navigator.clipboard.writeText($(b.dataset.copy).value);
+        say('Copied.', 'ok');
+    } catch (e) { say('Could not copy. Select the text in the previous step and copy it by hand.'); }
+});
+
+$('download').onclick = () => {
+    const link = document.createElement('a');
+    link.download = `event-${$('when').value.slice(0, 10)}.jpg`;
+    link.href = photoData();
+    link.click();
+};
+
+$('send').onclick = async () => {
+    $('send').disabled = true;
+    say('Sending…', 'ok');
+    try {
+        const sent = await api('/api/send', {
+            lead: $('lead').value, event_name: $('event-name').value,
+            description: $('description').value, strava_blurb: $('blurb').value, photo: photoData() });
+        say(`Sent to ${sent.to}. Check your inbox.`, 'ok');
+    } catch (e) { say(e.message); }
+    $('send').disabled = false;
+};
+
+loadSetup().then(offerSundays).catch(e => say(e.message));
+show(0);
+</script>
+</body>
+</html>

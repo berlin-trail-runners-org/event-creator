@@ -158,7 +158,7 @@ echo -e "${GREEN}Step 4: Deploying to Cloud Run...${NC}"
   --region $REGION \
   --allow-unauthenticated \
   --service-account "$RUNTIME_SA_EMAIL" \
-  --set-env-vars "GITHUB_REPO=$GITHUB_REPO,GITHUB_BRANCH=$GITHUB_BRANCH,ROUTES_FOLDER=$ROUTES_FOLDER,CONFIG_SHEET_ID=$CONFIG_SHEET_ID,SMTP_USER=$SMTP_USER" \
+  --set-env-vars "GITHUB_REPO=$GITHUB_REPO,GITHUB_BRANCH=$GITHUB_BRANCH,ROUTES_FOLDER=$ROUTES_FOLDER,CONFIG_SHEET_ID=$CONFIG_SHEET_ID,SMTP_USER=$SMTP_USER,SMTP_FROM=${SMTP_FROM:-$SMTP_USER}" \
   --set-secrets "GITHUB_TOKEN=$SERVICE_NAME-github-token:latest,PASSPHRASE=$SERVICE_NAME-passphrase:latest,SMTP_PASSWORD=$SERVICE_NAME-smtp-password:latest,SECRET_KEY=$SERVICE_NAME-secret-key:latest" \
   --memory 512Mi \
   --cpu 1 \

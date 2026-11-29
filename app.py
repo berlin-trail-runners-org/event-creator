@@ -54,6 +54,8 @@ ROUTES_FOLDER = os.environ.get('ROUTES_FOLDER', '')  # folder in repo for GPX fi
 PASSPHRASE = os.environ.get('PASSPHRASE')
 SMTP_USER = os.environ.get('SMTP_USER')
 SMTP_PASSWORD = os.environ.get('SMTP_PASSWORD')
+# The address people see and reminders go to, when it differs from the mailbox that sends
+SMTP_FROM = os.environ.get('SMTP_FROM') or SMTP_USER
 app.secret_key = os.environ.get('SECRET_KEY')
 app.permanent_session_lifetime = timedelta(days=30)
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
@@ -190,7 +192,7 @@ def warn_if_token_expiring():
         else:
             return
         msg = EmailMessage()
-        msg['From'] = msg['To'] = SMTP_USER
+        msg['From'] = msg['To'] = SMTP_FROM
         msg['Subject'] = 'Event creator: the GitHub token needs renewing'
         msg.set_content(
             f"The GitHub token the event creator saves routes with {state}.\n\n"
@@ -263,7 +265,7 @@ def send():
         return jsonify({'error': 'Email is not configured'}), 500
 
     msg = EmailMessage()
-    msg['From'] = SMTP_USER
+    msg['From'] = SMTP_FROM
     msg['To'] = lead['email']
     msg['Subject'] = 'Event pack: ' + ' '.join(str(data.get('event_name', '')).split())[:120]
     msg.set_content(

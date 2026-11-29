@@ -4,7 +4,7 @@ import os
 from unittest import mock
 
 os.environ.update(PASSPHRASE='test-pass', SECRET_KEY='k', CONFIG_FILE='config.example.json',
-                  GITHUB_REPO='o/r', GITHUB_TOKEN='t', SMTP_USER='club@example.com', SMTP_PASSWORD='x')
+                  GITHUB_REPO='o/r', GITHUB_TOKEN='t', SMTP_USER='club@example.com', SMTP_PASSWORD='x', SMTP_FROM='hello@example.com')
 with mock.patch('dotenv.load_dotenv'):  # a developer's .env must not leak into the test
     import app
 
@@ -25,7 +25,7 @@ with mock.patch.object(app, 'send_mail', warned.append):
             app.warn_if_token_expiring()
             app.warn_if_token_expiring()  # second call the same day stays quiet
         assert len(warned) - before == mails, reply.headers
-assert warned[0]['To'] == 'club@example.com' and 'expires on' in warned[0].get_content()
+assert warned[0]['To'] == 'hello@example.com' and 'expires on' in warned[0].get_content()
 app._token_checked = app.time.time()  # keep the rest of this test off the network
 
 # Nothing but the health check and the login page is reachable without the passphrase
@@ -48,7 +48,7 @@ smtp.return_value.__enter__.return_value.send_message = sent.append
 with mock.patch.object(app.smtplib, 'SMTP_SSL', smtp), mock.patch.object(app.requests, 'post'):
     ok = {'lead': 'Example Lead', 'event_name': 'Run\nBcc: x@y.z', 'description': 'd', 'photo': photo}
     assert c.post('/api/send', json=ok).status_code == 200
-    assert sent[0]['To'] == 'lead@example.com' and '\n' not in sent[0]['Subject']
+    assert sent[0]['From'] == 'hello@example.com' and sent[0]['To'] == 'lead@example.com' and '\n' not in sent[0]['Subject']
     assert c.post('/api/send', json={**ok, 'lead': 'stranger@example.org'}).status_code == 400
     assert c.post('/api/send', json={**ok, 'photo': 'data:text/html,x'}).status_code == 400
     assert len(sent) == 1

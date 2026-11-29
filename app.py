@@ -161,6 +161,46 @@ def add_to_index(entry, headers, message):
     }).raise_for_status()
 
 
+def send_mail(msg):
+    with smtplib.SMTP_SSL('smtp.gmail.com', 465, timeout=20) as smtp:
+        smtp.login(SMTP_USER, SMTP_PASSWORD)
+        smtp.send_message(msg)
+
+
+_token_checked = 0
+
+
+def warn_if_token_expiring():
+    """Email the club address when the GitHub token has 30 days or less left, or has stopped working."""
+    global _token_checked
+    if time.time() - _token_checked < 86400 or not (GITHUB_TOKEN and SMTP_USER and SMTP_PASSWORD):
+        return
+    # shortcut: the daily limit is per running instance, so a restart can repeat the email
+    # the same day; move the timestamp to shared storage if that becomes a nuisance
+    _token_checked = time.time()
+    try:
+        r = requests.get('https://api.github.com/rate_limit',
+                         headers={'Authorization': f'token {GITHUB_TOKEN}'}, timeout=5)
+        # GitHub sends e.g. "2027-11-29 10:00:00 UTC"; tokens that never expire have no such header
+        expires = r.headers.get('github-authentication-token-expiration', '')[:10]
+        if r.status_code == 401:
+            state = 'has expired or been revoked. Saving routes does not work'
+        elif expires and (datetime.strptime(expires, '%Y-%m-%d') - datetime.now()).days < 30:
+            state = f'expires on {expires}. After that, saving routes stops working'
+        else:
+            return
+        msg = EmailMessage()
+        msg['From'] = msg['To'] = SMTP_USER
+        msg['Subject'] = 'Event creator: the GitHub token needs renewing'
+        msg.set_content(
+            f"The GitHub token the event creator saves routes with {state}.\n\n"
+            "To renew: regenerate the token on GitHub, replace GITHUB_TOKEN in .env, "
+            "and run ./deploy.sh again.\n")
+        send_mail(msg)
+    except (requests.RequestException, smtplib.SMTPException, OSError, ValueError):
+        pass  # a reminder must never get in a lead's way
+
+
 @app.route('/')
 def index():
     """The event wizard."""
@@ -176,6 +216,7 @@ def namer():
 @app.route('/api/setup')
 def setup():
     """What the wizard needs to draw itself. Lead emails stay on the server."""
+    warn_if_token_expiring()
     cfg = config.load()
     folder = f"{ROUTES_FOLDER}/" if ROUTES_FOLDER else ''
     return jsonify({
@@ -230,9 +271,7 @@ def send():
     msg.add_attachment(base64.b64decode(photo[len(PHOTO_PREFIX):]),
                        maintype='image', subtype='jpeg', filename='event.jpg')
     try:
-        with smtplib.SMTP_SSL('smtp.gmail.com', 465, timeout=20) as smtp:
-            smtp.login(SMTP_USER, SMTP_PASSWORD)
-            smtp.send_message(msg)
+        send_mail(msg)
     except (smtplib.SMTPException, OSError) as e:
         return jsonify({'error': f'Could not send the email: {e}'}), 502
 

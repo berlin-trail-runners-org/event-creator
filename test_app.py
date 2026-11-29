@@ -12,6 +12,22 @@ ROUTES = [{'file': 'a.gpx', 'name': 'A', 'komoot': None, 'strava': None}]
 app.load_routes = lambda: ROUTES
 c = app.app.test_client()
 
+# The club address is warned when the GitHub token is close to expiry, at most once a day
+def token_reply(days, status=200):
+    until = (app.datetime.now() + app.timedelta(days=days)).strftime('%Y-%m-%d %H:%M:%S UTC')
+    return mock.Mock(status_code=status, headers={'github-authentication-token-expiration': until})
+warned = []
+with mock.patch.object(app, 'send_mail', warned.append):
+    for reply, mails in ((token_reply(200), 0), (token_reply(10), 1), (token_reply(-1, 401), 1),
+                         (mock.Mock(status_code=200, headers={}), 0)):  # last: a token that never expires
+        app._token_checked, before = 0, len(warned)
+        with mock.patch.object(app.requests, 'get', return_value=reply):
+            app.warn_if_token_expiring()
+            app.warn_if_token_expiring()  # second call the same day stays quiet
+        assert len(warned) - before == mails, reply.headers
+assert warned[0]['To'] == 'club@example.com' and 'expires on' in warned[0].get_content()
+app._token_checked = app.time.time()  # keep the rest of this test off the network
+
 # Nothing but the health check and the login page is reachable without the passphrase
 assert c.get('/health').status_code == 200
 assert c.get('/').headers['Location'] == '/login'

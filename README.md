@@ -59,6 +59,9 @@ the key that signs the login cookie is generated on the first deploy and kept.
 After the first deploy, share the config sheet (Viewer) with the service
 account address the script prints.
 
+The GitHub token expires. From 30 days before, the app emails the club address
+a reminder; to renew, regenerate the token, update `.env` and run the script again.
+
 ## Privacy
 
 Photos are watermarked in the browser. A photo only reaches the server when the

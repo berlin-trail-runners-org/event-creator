@@ -124,10 +124,18 @@ store_secret() {
     else
         echo "✓ $name unchanged"
     fi
-    "${GC[@]}" secrets add-iam-policy-binding "$name" \
-      --member "serviceAccount:$RUNTIME_SA_EMAIL" \
-      --role roles/secretmanager.secretAccessor \
-      --condition=None --quiet > /dev/null
+    # A service account created seconds ago is not always visible to IAM yet, so retry for
+    # half a minute before letting the real error through.
+    local grant=("${GC[@]}" secrets add-iam-policy-binding "$name"
+      --member "serviceAccount:$RUNTIME_SA_EMAIL"
+      --role roles/secretmanager.secretAccessor
+      --condition=None --quiet)
+    local attempt
+    for attempt in 1 2 3 4 5 6; do
+        if "${grant[@]}" &>/dev/null; then return 0; fi
+        sleep 5
+    done
+    "${grant[@]}" > /dev/null
 }
 
 store_secret "$SERVICE_NAME-github-token" "$GITHUB_TOKEN"

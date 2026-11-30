@@ -79,6 +79,10 @@ with mock.patch.object(app.config, 'google_token', return_value='tok'), mock.pat
     assert full.data.endswith(b'/drive/v3/files/p1?alt=media&supportsAllDrives=true') and 'private' in full.headers['Cache-Control']
     assert c.get('/api/photo/p1?thumb').data == b'bytes of https://thumbs.example/p1'
     assert c.get('/api/photo/p2?thumb').status_code == 404  # Drive gave no thumbnail for it
+    # A format browsers cannot show (iPhone HEIC) is served as Drive's JPEG rendition, enlarged
+    app._photos[1]['p1'].update(mimeType='image/heif', thumbnailLink='https://thumbs.example/p1=s220')
+    assert c.get('/api/photo/p1').data == b'bytes of https://thumbs.example/p1=s2000'
+    app._photos[1]['p1'].update(mimeType='image/jpeg', thumbnailLink='https://thumbs.example/p1')
     before = len(asked)
     assert c.get('/api/photo/SHEET_ID').status_code == 404  # shared with the app, but not in the folder
     assert not any('SHEET_ID' in url for url, _ in asked[before:])

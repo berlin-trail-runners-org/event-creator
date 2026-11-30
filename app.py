@@ -113,6 +113,7 @@ def load_routes():
 
 
 PHOTO_CAP = 300
+BROWSER_IMAGES = {'image/jpeg', 'image/png', 'image/webp', 'image/gif'}
 _photos_at, _photos = 0, None
 
 
@@ -290,8 +291,14 @@ def photo(file_id):
     thumb = 'thumb' in request.args
     if not f or (thumb and not f.get('thumbnailLink')):
         return jsonify({'error': 'No such photo in the club folder'}), 404
-    url = f['thumbnailLink'] if thumb else (
-        f"https://www.googleapis.com/drive/v3/files/{file_id}?alt=media&supportsAllDrives=true")
+    if thumb:
+        url = f['thumbnailLink']
+    elif f['mimeType'] in BROWSER_IMAGES or not f.get('thumbnailLink'):
+        url = f"https://www.googleapis.com/drive/v3/files/{file_id}?alt=media&supportsAllDrives=true"
+    else:
+        # e.g. HEIC from an iPhone, which most browsers cannot show: take Drive's JPEG thumbnail, enlarged.
+        # The size suffix is not documented by Google; without it this stays the small thumbnail.
+        url = re.sub(r'=s\d+$', '=s2000', f['thumbnailLink'])
     r = requests.get(url, headers=drive_auth(), stream=True, timeout=30)
     if not r.ok:
         return jsonify({'error': f'Could not fetch the photo ({r.status_code}). {config.google_reason(r)}'}), 502

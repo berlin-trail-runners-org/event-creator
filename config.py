@@ -40,7 +40,11 @@ def _fetch():
         timeout=10,
     )
     if not response.ok:
-        raise ConfigError(f'Could not read the config sheet ({response.status_code}). '
+        try:  # Google names the cause, e.g. "Unable to parse range: leads" for a missing tab
+            reason = response.json()['error']['message']
+        except (ValueError, KeyError, TypeError):
+            reason = ''
+        raise ConfigError(f'Could not read the config sheet ({response.status_code}). {reason} '
                           'Is it shared with the app, and does it have these tabs: '
                           + ', '.join(TABS) + '?')
     return {tab: block.get('values', []) for tab, block in zip(TABS, response.json()['valueRanges'])}

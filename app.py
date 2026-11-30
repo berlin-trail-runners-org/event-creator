@@ -14,7 +14,7 @@ import time
 from datetime import timedelta
 from email.message import EmailMessage
 from dotenv import load_dotenv
-from flask import Flask, render_template, request, jsonify, redirect, session
+from flask import Flask, Response, render_template, request, jsonify, redirect, session
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -110,6 +110,46 @@ def load_routes():
         r.raise_for_status()
         _routes, _routes_at = r.json(), time.time()
     return _routes
+
+
+PHOTO_CAP = 300
+_photos_at, _photos = 0, None
+
+
+def folder_id(value):
+    """The id from a pasted Drive folder link, or from a bare id; None for anything else."""
+    m = re.search(r'/folders/([\w-]+)|^\s*([\w-]+)\s*$', str(value or ''))
+    return (m[1] or m[2]) if m else None
+
+
+def drive_auth():
+    return {'Authorization': 'Bearer ' + config.google_token('https://www.googleapis.com/auth/drive.readonly')}
+
+
+def load_photos(max_age=300):
+    """(folder id, {file id: file}, more exist) for the images in the club's photo folder, newest first."""
+    global _photos_at, _photos
+    folder = folder_id(config.load()['text'].get('photo_folder'))
+    if not folder:
+        raise config.ConfigError('Config sheet: "photo_folder" in the "text" tab is empty or not a Drive folder link')
+    if _photos is None or _photos[0] != folder or time.time() - _photos_at > max_age:
+        files, page = [], None
+        # shortcut: stops at the PHOTO_CAP newest photos; add paging in the wizard if the folder outgrows it
+        while len(files) < PHOTO_CAP:
+            r = requests.get('https://www.googleapis.com/drive/v3/files', headers=drive_auth(), timeout=10, params={
+                'q': f"'{folder}' in parents and mimeType contains 'image/' and trashed = false",
+                'orderBy': 'createdTime desc', 'pageSize': 100, 'pageToken': page,
+                'fields': 'nextPageToken,files(id,name,mimeType,size,thumbnailLink)',
+                'supportsAllDrives': 'true', 'includeItemsFromAllDrives': 'true'})  # folders in shared drives
+            if not r.ok:
+                raise config.ConfigError(f'Could not list the photo folder ({r.status_code}). '
+                                         f'{config.google_reason(r)} Is the folder shared with the app?')
+            files += r.json().get('files', [])
+            page = r.json().get('nextPageToken')
+            if not page:
+                break
+        _photos, _photos_at = (folder, {f['id']: f for f in files[:PHOTO_CAP]}, bool(page)), time.time()
+    return _photos
 
 
 def allowed_file(filename):
@@ -222,6 +262,7 @@ def setup():
     cfg = config.load()
     folder = f"{ROUTES_FOLDER}/" if ROUTES_FOLDER else ''
     return jsonify({
+        'photo_folder': bool(folder_id(cfg['text'].get('photo_folder'))),
         'leads': list(cfg['leads']),
         'fields': cfg['fields'],
         'route_defaults': cfg['routes'],
@@ -229,6 +270,33 @@ def setup():
         'routes': load_routes(),
         'gpx_base': f"https://raw.githubusercontent.com/{GITHUB_REPO}/{GITHUB_BRANCH}/{folder}",
     })
+
+
+@app.route('/api/photos')
+def photos():
+    """The club folder's photos for the picker. Only ids and names go to the browser."""
+    _, files, capped = load_photos()
+    return jsonify({'photos': [{'id': f['id'], 'name': f['name']} for f in files.values()],
+                    'capped': capped})
+
+
+@app.route('/api/photo/<file_id>')
+@limiter.limit("3000 per hour")  # a full grid of thumbnails is one request each
+def photo(file_id):
+    """One photo from the club folder, or its thumbnail with ?thumb. Passed through, never stored."""
+    # Only files listed in the club folder are served, so nothing else shared with the app can be read.
+    # Another instance may have listed a photo this one has not seen yet, hence one fresh look.
+    f = load_photos()[1].get(file_id) or load_photos(max_age=30)[1].get(file_id)
+    thumb = 'thumb' in request.args
+    if not f or (thumb and not f.get('thumbnailLink')):
+        return jsonify({'error': 'No such photo in the club folder'}), 404
+    url = f['thumbnailLink'] if thumb else (
+        f"https://www.googleapis.com/drive/v3/files/{file_id}?alt=media&supportsAllDrives=true")
+    r = requests.get(url, headers=drive_auth(), stream=True, timeout=30)
+    if not r.ok:
+        return jsonify({'error': f'Could not fetch the photo ({r.status_code}). {config.google_reason(r)}'}), 502
+    return Response(r.iter_content(65536), content_type=r.headers.get('Content-Type', f['mimeType']),
+                    headers={'Cache-Control': 'private, max-age=3600'})
 
 
 @app.route('/api/describe', methods=['POST'])

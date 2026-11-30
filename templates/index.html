@@ -37,6 +37,11 @@
         fieldset { border: 0; padding: 0; margin: 14px 0 0; }
         legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
         .choice { display: block; font-weight: 400; margin: 6px 0; }
+        #folder-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px;
+            max-height: 340px; overflow-y: auto; margin-top: 8px; }
+        #folder-list button { padding: 0; border: 3px solid transparent; border-radius: 8px; overflow: hidden; aspect-ratio: 1; }
+        #folder-list button[aria-pressed=true] { border-color: #111827; }
+        #folder-list img { width: 100%; height: 100%; object-fit: cover; display: block; font-size: 12px; }
     </style>
 </head>
 <body>
@@ -75,6 +80,11 @@
 
         <label for="photo">Photo</label>
         <input type="file" id="photo" accept="image/*">
+        <div id="folder" hidden>
+            <div class="row"><button type="button" id="folder-open" aria-expanded="false" aria-controls="folder-list">Choose from the club folder</button></div>
+            <p class="hint" id="folder-note" role="status"></p>
+            <div id="folder-list" hidden></div>
+        </div>
 
         <fieldset>
             <legend>Corner logo</legend>
@@ -234,6 +244,7 @@ async function drawMap() {
 
 async function loadSetup() {
     state.setup = await api('/api/setup');
+    $('folder').hidden = !state.setup.photo_folder;
     $('lead').replaceChildren(...state.setup.leads.map(name => new Option(name)));
     renderRoutes();
 }
@@ -333,13 +344,52 @@ function paint() {
     canvas.hidden = false;
 }
 
+function usePhoto(src, failed) {
+    const img = new Image();
+    img.onload = () => { state.photo = img; say(''); paint(); };
+    img.onerror = () => say(failed);
+    img.src = src;
+}
+
 $('photo').onchange = e => {
     const file = e.target.files[0];
     if (!file) return;
-    const img = new Image();
-    img.onload = () => { state.photo = img; paint(); };
-    img.onerror = () => say('That file could not be read as a photo.');
-    img.src = URL.createObjectURL(file);
+    [...$('folder-list').children].forEach(b => b.setAttribute('aria-pressed', 'false'));
+    usePhoto(URL.createObjectURL(file), 'That file could not be read as a photo.');
+};
+
+// Photos from the club's Drive folder come through this app, so the canvas can still be saved.
+$('folder-open').onclick = async () => {
+    const list = $('folder-list'), opening = list.hidden;
+    list.hidden = !opening;
+    $('folder-open').setAttribute('aria-expanded', opening);
+    if (!opening || list.children.length) return;
+    $('folder-note').textContent = 'Loading photos...';
+    try {
+        const { photos, capped } = await api('/api/photos');
+        $('folder-note').textContent = !photos.length
+            ? 'No photos found. Is the folder shared with the app, and are the photos directly inside it?'
+            : capped ? `Showing the ${photos.length} newest photos.` : '';
+        photos.forEach(p => {
+            const button = document.createElement('button'), img = document.createElement('img');
+            button.type = 'button';
+            button.setAttribute('aria-pressed', 'false');
+            Object.assign(img, { loading: 'lazy', alt: p.name, src: `/api/photo/${p.id}?thumb` });
+            button.append(img);
+            button.onclick = () => {
+                [...list.children].forEach(b => b.setAttribute('aria-pressed', b === button));
+                $('photo').value = '';
+                say('Loading the photo...', 'ok');
+                usePhoto(`/api/photo/${p.id}`, 'That photo could not be loaded. Try another, or upload it from your device.');
+            };
+            list.append(button);
+        });
+    } catch (e) {
+        $('folder-note').textContent = '';
+        list.hidden = true;
+        $('folder-open').setAttribute('aria-expanded', 'false');
+        say(e.message);
+    }
 };
 ['event-name', 'date-text'].forEach(id => $(id).oninput = paint);
 document.querySelectorAll('input[name=logo]').forEach(r => r.onchange = paint);

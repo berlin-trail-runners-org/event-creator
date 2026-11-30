@@ -95,6 +95,7 @@ echo -e "${GREEN}Step 1: Enabling required APIs...${NC}"
 "${GC[@]}" services enable secretmanager.googleapis.com --quiet
 "${GC[@]}" services enable iam.googleapis.com --quiet
 "${GC[@]}" services enable sheets.googleapis.com --quiet
+"${GC[@]}" services enable drive.googleapis.com --quiet
 echo "✓ APIs enabled"
 
 # Provision runtime service account and store the secrets in Secret Manager
@@ -192,6 +193,7 @@ echo ""
 echo "Next steps:"
 echo "  1. Share the config sheet (Viewer) with $RUNTIME_SA_EMAIL"
 echo "     Until then the wizard shows a config error."
+echo "     If leads pick photos from a Drive folder, share that folder (Viewer) with it too."
 echo "  2. Visit the URL and log in with the passphrase"
 echo "  3. Set up budget alerts in GCP Console"
 echo "  4. Share the URL and the passphrase with the leads"

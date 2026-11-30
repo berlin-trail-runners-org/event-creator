@@ -20,6 +20,28 @@ class ConfigError(Exception):
     """The sheet is unreachable or missing something the app needs."""
 
 
+_creds = {}
+
+
+def google_token(scope):
+    """An access token for the app's own Google account, reused until it expires."""
+    import google.auth
+    from google.auth.transport.requests import Request
+    if scope not in _creds:
+        _creds[scope], _ = google.auth.default(scopes=[scope])
+    if not _creds[scope].valid:
+        _creds[scope].refresh(Request())
+    return _creds[scope].token
+
+
+def google_reason(response):
+    """Google's own words for a failed request, e.g. "Unable to parse range: leads" for a missing tab."""
+    try:
+        return response.json()['error']['message']
+    except (ValueError, KeyError, TypeError):
+        return ''
+
+
 def _fetch():
     if os.environ.get('CONFIG_FILE'):
         with open(os.environ['CONFIG_FILE'], encoding='utf-8') as f:
@@ -28,23 +50,14 @@ def _fetch():
     if not sheet_id:
         raise ConfigError('Set CONFIG_SHEET_ID (or CONFIG_FILE for local work)')
 
-    import google.auth
-    from google.auth.transport.requests import Request
-    creds, _ = google.auth.default(
-        scopes=['https://www.googleapis.com/auth/spreadsheets.readonly'])
-    creds.refresh(Request())
     response = requests.get(
         f'https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values:batchGet',
         params={'ranges': TABS},
-        headers={'Authorization': f'Bearer {creds.token}'},
+        headers={'Authorization': 'Bearer ' + google_token('https://www.googleapis.com/auth/spreadsheets.readonly')},
         timeout=10,
     )
     if not response.ok:
-        try:  # Google names the cause, e.g. "Unable to parse range: leads" for a missing tab
-            reason = response.json()['error']['message']
-        except (ValueError, KeyError, TypeError):
-            reason = ''
-        raise ConfigError(f'Could not read the config sheet ({response.status_code}). {reason} '
+        raise ConfigError(f'Could not read the config sheet ({response.status_code}). {google_reason(response)} '
                           'Is it shared with the app, and does it have these tabs: '
                           + ', '.join(TABS) + '?')
     return {tab: block.get('values', []) for tab, block in zip(TABS, response.json()['valueRanges'])}

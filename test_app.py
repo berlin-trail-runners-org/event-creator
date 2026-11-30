@@ -56,6 +56,37 @@ with mock.patch.object(app.smtplib, 'SMTP_SSL', smtp), mock.patch.object(app.req
     codes = [c.post('/api/send', json=ok) for _ in range(10)]
     assert codes[-1].status_code == 429 and 'error' in codes[-1].get_json()
 
+# Photos come only from the club folder, and only once a folder is set
+assert setup['photo_folder'] is False and c.get('/api/photos').status_code == 503
+assert app.folder_id('https://drive.google.com/drive/folders/abc_-123?usp=sharing') == 'abc_-123'
+assert app.folder_id("x' or name contains '") is None  # nothing that could alter the Drive query
+app.config.load()['text']['photo_folder'] = 'https://drive.google.com/drive/folders/FOLDER'
+asked = []
+def drive(url, **kw):
+    asked.append((url, (kw.get('params') or {}).get('pageToken')))
+    reply = mock.Mock(ok=True, headers={'Content-Type': 'image/jpeg'}, iter_content=lambda n: [b'bytes of ' + url.encode()])
+    if url.endswith('/drive/v3/files'):
+        assert "'FOLDER' in parents" in kw['params']['q'] and kw['headers'] == {'Authorization': 'Bearer tok'}
+        first = kw['params']['pageToken'] is None
+        reply.json = lambda: {'files': [{'id': 'p1' if first else 'p2', 'name': 'One.jpg', 'mimeType': 'image/jpeg',
+                                         **({'thumbnailLink': 'https://thumbs.example/p1'} if first else {})}],
+                              **({'nextPageToken': 'next'} if first else {})}
+    return reply
+with mock.patch.object(app.config, 'google_token', return_value='tok'), mock.patch.object(app.requests, 'get', drive):
+    assert c.get('/api/photos').get_json() == {  # both pages, and no Drive links in the browser
+        'photos': [{'id': 'p1', 'name': 'One.jpg'}, {'id': 'p2', 'name': 'One.jpg'}], 'capped': False}
+    full = c.get('/api/photo/p1')
+    assert full.data.endswith(b'/drive/v3/files/p1?alt=media&supportsAllDrives=true') and 'private' in full.headers['Cache-Control']
+    assert c.get('/api/photo/p1?thumb').data == b'bytes of https://thumbs.example/p1'
+    assert c.get('/api/photo/p2?thumb').status_code == 404  # Drive gave no thumbnail for it
+    before = len(asked)
+    assert c.get('/api/photo/SHEET_ID').status_code == 404  # shared with the app, but not in the folder
+    assert not any('SHEET_ID' in url for url, _ in asked[before:])
+    assert all(c.get('/api/photo/p1?thumb').status_code == 200 for _ in range(250))  # a grid fits the limit
+logged_out = app.app.test_client()
+assert logged_out.get('/api/photos').status_code == 302 and logged_out.get('/api/photo/p1').status_code == 302
+del app.config.load()['text']['photo_folder']
+
 # Links can be added to a listed route, and only to a listed route
 with mock.patch.object(app, 'add_to_index') as add:
     assert c.post('/api/links', json={'file': 'nope.gpx', 'komoot': '1'}).status_code == 400

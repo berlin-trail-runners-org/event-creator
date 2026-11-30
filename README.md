@@ -39,6 +39,11 @@ Templates use `{placeholders}`. Any `key` from the `fields` tab works, plus
 is dropped when a placeholder inside it is empty, which is how the early-exit
 and post-run lines disappear when they do not apply.
 
+To let leads pick the event photo from a Google Drive folder, put the folder's
+link in the `text` tab under the key `photo_folder` and share the folder
+(Viewer) with the app's service account. The photos must sit directly in that
+folder; the newest 300 are offered. Leave the value empty to offer upload only.
+
 The app re-reads the sheet every five minutes. If the sheet is missing
 something the app needs, the lead sees which tab or key is the problem.
 
@@ -64,8 +69,10 @@ a reminder; to renew, regenerate the token, update `.env` and run the script aga
 
 ## Privacy
 
-Photos are watermarked in the browser. A photo only reaches the server when the
-lead asks for the pack by email, and it is not stored there. Lead email
-addresses stay on the server and are never sent to the browser.
+Photos are watermarked in the browser. An uploaded photo only reaches the
+server when the lead asks for the pack by email. A photo picked from the club's
+Drive folder is passed through the server on its way to the browser. Neither
+is stored there. Lead email addresses stay on the server and are never sent to
+the browser.
 
 © 2026 Berlin Trail Runners

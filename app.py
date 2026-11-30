@@ -122,8 +122,8 @@ def folder_id(value):
     return (m[1] or m[2]) if m else None
 
 
-def drive_auth():
-    return {'Authorization': 'Bearer ' + config.google_token('https://www.googleapis.com/auth/drive.readonly')}
+def drive_auth(scope='drive.readonly'):
+    return {'Authorization': 'Bearer ' + config.google_token(f'https://www.googleapis.com/auth/{scope}')}
 
 
 def load_photos(max_age=300):
@@ -297,6 +297,23 @@ def photo(file_id):
         return jsonify({'error': f'Could not fetch the photo ({r.status_code}). {config.google_reason(r)}'}), 502
     return Response(r.iter_content(65536), content_type=r.headers.get('Content-Type', f['mimeType']),
                     headers={'Cache-Control': 'private, max-age=3600'})
+
+
+@app.route('/api/photo/<file_id>/used', methods=['POST'])
+def photo_used(file_id):
+    """Move a photo that went out with an event into the used folder, so it is not offered again."""
+    folder, files, _ = load_photos()
+    used = folder_id(config.load()['text'].get('photo_used_folder'))
+    # Not in the list means not ours to move, or already moved (downloaded, then emailed)
+    if not used or used == folder or file_id not in files:
+        return jsonify({'moved': False})
+    r = requests.patch(f'https://www.googleapis.com/drive/v3/files/{file_id}', headers=drive_auth('drive'), json={},
+                       params={'addParents': used, 'removeParents': folder, 'supportsAllDrives': 'true'}, timeout=10)
+    if not r.ok:
+        return jsonify({'error': f'The photo could not be moved to the used folder ({r.status_code}). '
+                                 f'{config.google_reason(r)} Is the app an Editor on both folders?'}), 502
+    files.pop(file_id, None)
+    return jsonify({'moved': True})
 
 
 @app.route('/api/describe', methods=['POST'])

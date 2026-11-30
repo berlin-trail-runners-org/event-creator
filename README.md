@@ -44,6 +44,10 @@ link in the `text` tab under the key `photo_folder` and share the folder
 (Viewer) with the app's service account. The photos must sit directly in that
 folder; the newest 300 are offered. Leave the value empty to offer upload only.
 
+To avoid repeats, add a second folder's link under `photo_used_folder` and make
+the service account an Editor on both folders. A photo from the club folder is
+then moved there once a lead downloads it or has the pack emailed.
+
 The app re-reads the sheet every five minutes. If the sheet is missing
 something the app needs, the lead sees which tab or key is the problem.
 

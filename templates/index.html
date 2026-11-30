@@ -130,7 +130,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const sections = [...document.querySelectorAll('section')];
-const state = { step: 0, setup: null, route: null, earlyExit: null, photo: null };
+const state = { step: 0, setup: null, route: null, earlyExit: null, photo: null, photoId: null };
 
 function say(text, kind = 'error') {
     $('message').textContent = text;
@@ -355,6 +355,7 @@ $('photo').onchange = e => {
     const file = e.target.files[0];
     if (!file) return;
     [...$('folder-list').children].forEach(b => b.setAttribute('aria-pressed', 'false'));
+    state.photoId = null;
     usePhoto(URL.createObjectURL(file), 'That file could not be read as a photo.');
 };
 
@@ -376,7 +377,9 @@ $('folder-open').onclick = async () => {
             button.setAttribute('aria-pressed', 'false');
             Object.assign(img, { loading: 'lazy', alt: p.name, src: `/api/photo/${p.id}?thumb` });
             button.append(img);
+            button.dataset.id = p.id;
             button.onclick = () => {
+                state.photoId = p.id;
                 [...list.children].forEach(b => b.setAttribute('aria-pressed', b === button));
                 $('photo').value = '';
                 say('Loading the photo...', 'ok');
@@ -427,11 +430,26 @@ document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
     } catch (e) { say('Could not copy. Select the text in the previous step and copy it by hand.'); }
 });
 
-$('download').onclick = () => {
+// A club-folder photo that leaves the wizard is moved to the used folder, so it is not picked twice.
+// Returns a note for the lead when that fails; the pack itself is unaffected.
+async function markUsed() {
+    const id = state.photoId;
+    if (!id) return '';
+    state.photoId = null;
+    try {
+        await api(`/api/photo/${id}/used`, {});
+        document.querySelector(`#folder-list button[data-id="${id}"]`)?.remove();
+        return '';
+    } catch (e) { return ' ' + e.message; }
+}
+
+$('download').onclick = async () => {
     const link = document.createElement('a');
     link.download = `event-${$('when').value.slice(0, 10)}.jpg`;
     link.href = photoData();
     link.click();
+    const problem = await markUsed();
+    if (problem) say('Photo downloaded.' + problem);
 };
 
 $('send').onclick = async () => {
@@ -441,7 +459,8 @@ $('send').onclick = async () => {
         const sent = await api('/api/send', {
             lead: $('lead').value, event_name: $('event-name').value,
             description: $('description').value, strava_blurb: $('blurb').value, photo: photoData() });
-        say(`Sent to ${sent.to}. Check your inbox.`, 'ok');
+        const problem = await markUsed();
+        say(`Sent to ${sent.to}. Check your inbox.` + problem, problem ? 'error' : 'ok');
     } catch (e) { say(e.message); }
     $('send').disabled = false;
 };

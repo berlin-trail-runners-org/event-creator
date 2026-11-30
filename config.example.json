@@ -8,6 +8,7 @@
     ["key", "value"],
     ["default_meeting_time", "09:30"],
     ["photo_folder", ""],
+    ["photo_used_folder", ""],
     ["description", "Join us for a social {distance} {shape} trail run starting at {start} and ending at {finish}! {highlight}[ Early exit option of {early_exit_distance} available.][ Post-run {post_run} at {post_run_place} nearby.]\n\nPace will vary with terrain. For more on pace, check our previous runs:\nhttps://example.com/club\n\nROUTE DETAILS:\n• {distance} {shape}[ (with {early_exit_distance} early exit option)]\n• {ascent} m ascent\n• {duration} approx.\n• Start: {start}\n• Finish: {finish}\n[• Post-run: {post_run} at {post_run_place}\n]\nMUST HAVE:\n• Be comfortable running continuously for {duration} at {pace} pace\n• Trail running shoes or shoes with good grip\n• Water (minimum 500ml)\n• Phone\n• Download the route to your watch for navigation\n\nLOGISTICS:\n• Meeting: {date}, {meeting_time} at {start}\n• Estimated finish: {finish_time} at {finish}\n\nTRAIL GUIDELINES:\n• Stay on marked trails\n• Respect other trail users and wildlife\n• Leave no trace\n• Be careful with traffic as we will cross streets\n\nROUTE LINKS:\n{route_links}\n[\nEARLY EXIT:\n{early_exit_links}\n]"],
     ["strava_blurb", "Join us for a social {distance} {shape} trail run starting at {start} and ending at {finish}! {highlight}[ Early exit option of {early_exit_distance} available.]\n\nFor more details, find the event on Heylo."]
   ],

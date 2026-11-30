@@ -83,7 +83,24 @@ with mock.patch.object(app.config, 'google_token', return_value='tok'), mock.pat
     assert c.get('/api/photo/SHEET_ID').status_code == 404  # shared with the app, but not in the folder
     assert not any('SHEET_ID' in url for url, _ in asked[before:])
     assert all(c.get('/api/photo/p1?thumb').status_code == 200 for _ in range(250))  # a grid fits the limit
+    # A used photo is moved to the used folder once, and only if it is one of the folder's photos
+    moves = []
+    def patch(url, **kw):
+        moves.append((url.rsplit('/', 1)[1], kw['params']['addParents'], kw['params']['removeParents']))
+        return mock.Mock(ok=len(moves) > 1, status_code=403, json=lambda: {'error': {'message': 'Insufficient permissions'}})
+    with mock.patch.object(app.requests, 'patch', patch):
+        assert c.post('/api/photo/p1/used').get_json() == {'moved': False} and not moves  # no used folder set
+        app.config.load()['text']['photo_used_folder'] = 'USED'
+        assert c.post('/api/photo/SHEET_ID/used').get_json() == {'moved': False} and not moves
+        refused = c.post('/api/photo/p1/used')  # Drive says no: the lead is told why, the photo stays listed
+        assert refused.status_code == 502 and 'Insufficient permissions' in refused.get_json()['error']
+        assert c.post('/api/photo/p1/used').get_json() == {'moved': True}
+        assert c.post('/api/photo/p1/used').get_json() == {'moved': False}  # download, then email
+        assert moves == [('p1', 'USED', 'FOLDER')] * 2
+        assert [p['id'] for p in c.get('/api/photos').get_json()['photos']] == ['p2']
+    del app.config.load()['text']['photo_used_folder']
 logged_out = app.app.test_client()
+assert logged_out.post('/api/photo/p1/used').status_code == 401
 assert logged_out.get('/api/photos').status_code == 302 and logged_out.get('/api/photo/p1').status_code == 302
 del app.config.load()['text']['photo_folder']
 
